@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>git-regret 💀 — Unbreak your past commits</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --red: #E8402A;
+    --red-dark: #C2311D;
+    --red-glow: rgba(232,64,42,0.15);
+    --yellow: #F2C042;
+    --yellow-dark: #C49A2A;
+    --green: #3DBA7C;
+    --bg: #0D0D0D;
+    --bg2: #141414;
+    --bg3: #1C1C1C;
+    --bg4: #242424;
+    --border: rgba(255,255,255,0.07);
+    --border2: rgba(255,255,255,0.12);
+    --text: #E8E6E0;
+    --text-muted: #7A7870;
+    --text-dim: #4A4845;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.6;
+    overflow-x: hidden;
+  }
+
+  /* ── NOISE TEXTURE OVERLAY ── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.4;
+  }
+
+  /* ── SCANLINES ── */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.03) 2px,
+      rgba(0,0,0,0.03) 4px
+    );
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  main { position: relative; z-index: 1; }
+
+  /* ── NAVIGATION ── */
+  nav {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 40px;
+    height: 56px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(13,13,13,0.85);
+    backdrop-filter: blur(12px);
+  }
+
+  .nav-logo {
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: 15px;
+    color: var(--red);
+    letter-spacing: -0.02em;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .nav-links {
+    display: flex;
+    gap: 32px;
+    list-style: none;
+  }
+
+  .nav-links a {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-muted);
+    text-decoration: none;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    transition: color 0.2s;
+  }
+  .nav-links a:hover { color: var(--text); }
+
+  /* ── HERO ── */
+  .hero {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 120px 40px 80px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .hero-glow {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -60%);
+    width: 600px;
+    height: 600px;
+    background: radial-gradient(circle, rgba(232,64,42,0.12) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 14px;
+    border: 1px solid rgba(232,64,42,0.35);
+    border-radius: 20px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--red);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 32px;
+    background: rgba(232,64,42,0.06);
+  }
+
+  .badge::before { content: '●'; font-size: 7px; animation: pulse 2s infinite; }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  h1 {
+    font-size: clamp(52px, 8vw, 96px);
+    font-weight: 800;
+    line-height: 0.95;
+    letter-spacing: -0.04em;
+    margin-bottom: 24px;
+  }
+
+  .skull { display: inline-block; animation: wobble 4s ease-in-out infinite; }
+
+  @keyframes wobble {
+    0%, 100% { transform: rotate(-3deg); }
+    50% { transform: rotate(3deg); }
+  }
+
+  .hero-sub {
+    font-family: var(--mono);
+    font-size: 16px;
+    color: var(--text-muted);
+    max-width: 480px;
+    line-height: 1.7;
+    margin-bottom: 48px;
+  }
+
+  .hero-sub span { color: var(--text); }
+
+  .cta-group {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 28px;
+    background: var(--red);
+    color: #fff;
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none;
+    border-radius: 6px;
+    letter-spacing: 0.02em;
+    transition: background 0.2s, transform 0.15s;
+  }
+  .btn-primary:hover { background: var(--red-dark); transform: translateY(-1px); }
+
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 28px;
+    border: 1px solid var(--border2);
+    color: var(--text-muted);
+    font-family: var(--mono);
+    font-size: 13px;
+    text-decoration: none;
+    border-radius: 6px;
+    letter-spacing: 0.02em;
+    transition: border-color 0.2s, color 0.2s;
+  }
+  .btn-secondary:hover { border-color: var(--text-muted); color: var(--text); }
+
+  /* ── TERMINAL ── */
+  .terminal-section {
+    padding: 0 40px 100px;
+    max-width: 860px;
+    margin: 0 auto;
+  }
+
+  .terminal {
+    background: var(--bg2);
+    border: 1px solid var(--border2);
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 0 80px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.03);
+  }
+
+  .terminal-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 20px;
+    background: var(--bg3);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .dot { width: 12px; height: 12px; border-radius: 50%; }
+  .dot-r { background: #FF5F57; }
+  .dot-y { background: #FFBD2E; }
+  .dot-g { background: #28C840; }
+
+  .terminal-title {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-dim);
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .terminal-body {
+    padding: 24px 28px;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.8;
+    min-height: 380px;
+  }
+
+  .line { display: flex; align-items: baseline; gap: 10px; }
+  .prompt { color: var(--red); flex-shrink: 0; }
+  .cmd { color: var(--text); }
+  .output-line { color: var(--text-muted); padding-left: 0; }
+  .box-top, .box-bot, .box-mid { color: var(--text-dim); }
+
+  .severity-high { color: var(--red); font-weight: 700; }
+  .severity-med { color: var(--yellow); font-weight: 700; }
+  .severity-ok { color: var(--green); }
+  .detail { color: var(--text-muted); }
+  .fix { color: var(--green); }
+  .sha { color: #7EB8F7; }
+  .date { color: var(--text-dim); }
+
+  /* Typewriter cursor */
+  .cursor {
+    display: inline-block;
+    width: 8px;
+    height: 14px;
+    background: var(--red);
+    animation: blink 1.1s step-end infinite;
+    vertical-align: text-bottom;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+  }
+
+  /* ── BEFORE/AFTER ── */
+  .section { padding: 100px 40px; max-width: 1100px; margin: 0 auto; }
+
+  .section-label {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--red);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-bottom: 16px;
+  }
+
+  .section-title {
+    font-size: clamp(32px, 5vw, 52px);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    margin-bottom: 48px;
+  }
+
+  .ba-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+
+  .ba-panel {
+    padding: 32px;
+    background: var(--bg2);
+  }
+
+  .ba-panel:first-child { border-right: 1px solid var(--border); }
+
+  .ba-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 24px;
+  }
+
+  .ba-chip {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 3px 10px;
+    border-radius: 4px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    font-weight: 700;
+  }
+
+  .chip-before { background: rgba(122,120,112,0.15); color: var(--text-muted); }
+  .chip-after  { background: rgba(232,64,42,0.12); color: var(--red); }
+
+  .ba-file-tree {
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 2;
+    color: var(--text-muted);
+  }
+
+  .ba-file-tree .file { color: var(--text-dim); }
+  .ba-file-tree .new { color: var(--green); }
+  .ba-file-tree .dir { color: var(--text); }
+  .ba-file-tree .comment { color: var(--text-dim); font-style: italic; }
+
+  .ba-stat-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 24px;
+  }
+
+  .stat-card {
+    padding: 14px 16px;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+
+  .stat-label {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-bottom: 4px;
+  }
+
+  .stat-val {
+    font-family: var(--mono);
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .stat-val.red { color: var(--red); }
+  .stat-val.green { color: var(--green); }
+
+  /* ── PATTERNS ── */
+  .patterns-section {
+    padding: 100px 40px;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+
+  .pattern-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+
+  .pattern-card {
+    padding: 28px;
+    background: var(--bg2);
+    position: relative;
+    overflow: hidden;
+    transition: background 0.25s;
+    cursor: default;
+  }
+
+  .pattern-card:hover { background: var(--bg3); }
+
+  .pattern-card::before {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--accent, var(--red));
+    transform: scaleX(0);
+    transition: transform 0.25s;
+    transform-origin: left;
+  }
+  .pattern-card:hover::before { transform: scaleX(1); }
+
+  .pattern-emoji {
+    font-size: 24px;
+    margin-bottom: 12px;
+  }
+
+  .pattern-name {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 8px;
+  }
+
+  .pattern-desc {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    line-height: 1.7;
+    margin-bottom: 12px;
+  }
+
+  .severity-badge {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    padding: 2px 8px;
+    border-radius: 3px;
+    font-weight: 700;
+  }
+
+  .sev-high { background: rgba(232,64,42,0.15); color: var(--red); }
+  .sev-med  { background: rgba(242,192,66,0.15); color: var(--yellow); }
+
+  /* ── COPILOT ── */
+  .copilot-section {
+    padding: 100px 40px;
+    max-width: 860px;
+    margin: 0 auto;
+  }
+
+  .copilot-box {
+    border: 1px solid rgba(232,64,42,0.25);
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--bg2);
+  }
+
+  .copilot-header {
+    padding: 18px 24px;
+    background: rgba(232,64,42,0.06);
+    border-bottom: 1px solid rgba(232,64,42,0.15);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .copilot-label {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--red);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .copy-btn {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-muted);
+    background: var(--bg4);
+    border: 1px solid var(--border);
+    padding: 5px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .copy-btn:hover { color: var(--text); border-color: var(--border2); }
+  .copy-btn.copied { color: var(--green); border-color: rgba(61,186,124,0.3); }
+
+  .copilot-body {
+    padding: 24px 28px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 2;
+    color: var(--text-muted);
+    white-space: pre-wrap;
+  }
+
+  .copilot-body em { color: var(--text); font-style: normal; }
+  .copilot-body strong { color: var(--yellow); font-weight: 700; }
+
+  /* ── INSTALL ── */
+  .install-section {
+    padding: 100px 40px 140px;
+    text-align: center;
+  }
+
+  .install-box {
+    display: inline-flex;
+    align-items: center;
+    gap: 20px;
+    background: var(--bg2);
+    border: 1px solid var(--border2);
+    border-radius: 8px;
+    padding: 18px 28px;
+    margin: 32px 0;
+  }
+
+  .install-cmd {
+    font-family: var(--mono);
+    font-size: 18px;
+    color: var(--text);
+  }
+
+  .install-cmd .dollar { color: var(--red); margin-right: 8px; }
+
+  /* ── FOOTER ── */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 32px 40px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .footer-left {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+
+  .footer-right {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+
+  /* ── DIVIDER ── */
+  .divider {
+    border: none;
+    border-top: 1px solid var(--border);
+  }
+
+  /* ── ANIMATED COUNTER ── */
+  @keyframes countUp {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .stat-val { animation: countUp 0.5s ease both; }
+
+  /* responsive */
+  @media (max-width: 720px) {
+    .ba-grid { grid-template-columns: 1fr; }
+    .pattern-grid { grid-template-columns: 1fr 1fr; }
+    nav { padding: 0 20px; }
+    .nav-links { display: none; }
+  }
+  @media (max-width: 480px) {
+    .pattern-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+<!-- NAV -->
+<nav>
+  <div class="nav-logo">💀 git-regret</div>
+  <ul class="nav-links">
+    <li><a href="#demo">Demo</a></li>
+    <li><a href="#patterns">Patterns</a></li>
+    <li><a href="#install">Install</a></li>
+    <li><a href="https://github.com/yourusername/git-regret">GitHub ↗</a></li>
+  </ul>
+</nav>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="hero-glow"></div>
+  <div class="badge">GitHub Finish-Up-A-Thon 2026</div>
+  <h1>
+    <span class="skull">💀</span><br>
+    git-regret
+  </h1>
+  <p class="hero-sub">
+    A Python CLI that reads your git history and <span>finds the shame</span> —
+    secrets, WIP commits, fix chains, giant blobs, and messages you wish you'd never written.
+  </p>
+  <div class="cta-group">
+    <a href="#install" class="btn-primary">pip install git-regret →</a>
+    <a href="https://github.com/yourusername/git-regret" class="btn-secondary">View on GitHub</a>
+  </div>
+</section>
+
+<!-- TERMINAL DEMO -->
+<section class="terminal-section" id="demo">
+  <div class="terminal">
+    <div class="terminal-bar">
+      <div class="dot dot-r"></div>
+      <div class="dot dot-y"></div>
+      <div class="dot dot-g"></div>
+      <span class="terminal-title">~/my-project — git-regret --copilot</span>
+    </div>
+    <div class="terminal-body" id="term-output">
+      <!-- filled by JS -->
+    </div>
+  </div>
+</section>
+
+<!-- BEFORE / AFTER -->
+<section class="section" id="before-after">
+  <p class="section-label">// The story</p>
+  <h2 class="section-title">Eight months of shame.<br>One weekend to fix it.</h2>
+
+  <div class="ba-grid">
+    <div class="ba-panel">
+      <div class="ba-header">
+        <span class="ba-chip chip-before">Before</span>
+        <span style="font-family:var(--mono);font-size:12px;color:var(--text-dim)">hackathon night, ~2am</span>
+      </div>
+      <div class="ba-file-tree">
+        <div><span class="dir">git-audit-tool/</span></div>
+        <div>&nbsp;&nbsp;├── <span class="file">main.py</span> <span class="comment">← 87 lines of spaghetti</span></div>
+        <div>&nbsp;&nbsp;├── <span class="file">requirements.txt</span> <span class="comment">← just "gitpython"</span></div>
+        <div>&nbsp;&nbsp;└── <span class="file">README.md</span> <span class="comment">← "TODO: write this."</span></div>
+      </div>
+      <div class="ba-stat-grid">
+        <div class="stat-card">
+          <div class="stat-label">Lines of code</div>
+          <div class="stat-val">87</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Pattern types</div>
+          <div class="stat-val">1</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Tests</div>
+          <div class="stat-val">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Crashes on repos &gt;10 commits</div>
+          <div class="stat-val" style="color:var(--red)">Yes</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ba-panel">
+      <div class="ba-header">
+        <span class="ba-chip chip-after">After</span>
+        <span style="font-family:var(--mono);font-size:12px;color:var(--text-dim)">git-regret v1.0.0</span>
+      </div>
+      <div class="ba-file-tree">
+        <div><span class="dir">git-regret/</span></div>
+        <div>&nbsp;&nbsp;├── <span class="dir">git_regret/</span></div>
+        <div>&nbsp;&nbsp;│&nbsp;&nbsp;├── <span class="new">analyzer.py</span> <span class="comment">← 6 pattern types</span></div>
+        <div>&nbsp;&nbsp;│&nbsp;&nbsp;├── <span class="new">cli.py</span> <span class="comment">← typer + flags</span></div>
+        <div>&nbsp;&nbsp;│&nbsp;&nbsp;├── <span class="new">ui.py</span> <span class="comment">← rich terminal output</span></div>
+        <div>&nbsp;&nbsp;│&nbsp;&nbsp;└── <span class="new">__init__.py</span></div>
+        <div>&nbsp;&nbsp;├── <span class="dir">tests/</span></div>
+        <div>&nbsp;&nbsp;│&nbsp;&nbsp;└── <span class="new">test_git_regret.py</span> <span class="comment">← 35 assertions</span></div>
+        <div>&nbsp;&nbsp;└── <span class="new">pyproject.toml</span> <span class="comment">← pip installable</span></div>
+      </div>
+      <div class="ba-stat-grid">
+        <div class="stat-card">
+          <div class="stat-label">Lines of code</div>
+          <div class="stat-val green">~500</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Pattern types</div>
+          <div class="stat-val green">6</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Tests passing</div>
+          <div class="stat-val green">35/35</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">pip installable</div>
+          <div class="stat-val" style="color:var(--green)">Yes</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="divider">
+
+<!-- PATTERN TYPES -->
+<section class="patterns-section" id="patterns">
+  <p class="section-label">// What it finds</p>
+  <h2 class="section-title">Six flavours of git regret.</h2>
+
+  <div class="pattern-grid">
+    <div class="pattern-card" style="--accent: var(--red)">
+      <div class="pattern-emoji">🔑</div>
+      <div class="pattern-name">Hardcoded secrets</div>
+      <div class="pattern-desc">AWS keys, Stripe tokens, GitHub PATs, database URLs, private keys — 13 regex patterns scanning every diff line.</div>
+      <span class="severity-badge sev-high">HIGH</span>
+    </div>
+    <div class="pattern-card" style="--accent: var(--red)">
+      <div class="pattern-emoji">🐘</div>
+      <div class="pattern-name">Giant commits</div>
+      <div class="pattern-desc">Commits with 500+ lines or 20+ files changed. A good commit fits in your head.</div>
+      <span class="severity-badge sev-high">HIGH / MED</span>
+    </div>
+    <div class="pattern-card" style="--accent: var(--red)">
+      <div class="pattern-emoji">🔗</div>
+      <div class="pattern-name">Fix chains</div>
+      <div class="pattern-desc">3+ consecutive fix: commits in a row. A root cause that needed four hotfixes was never actually fixed.</div>
+      <span class="severity-badge sev-high">HIGH</span>
+    </div>
+    <div class="pattern-card" style="--accent: var(--yellow)">
+      <div class="pattern-emoji">🚧</div>
+      <div class="pattern-name">WIP commits</div>
+      <div class="pattern-desc">"wip payments", "do not merge", "draft", "tmp" — work in progress that somehow made it to main.</div>
+      <span class="severity-badge sev-med">MEDIUM</span>
+    </div>
+    <div class="pattern-card" style="--accent: var(--yellow)">
+      <div class="pattern-emoji">😬</div>
+      <div class="pattern-name">Regret messages</div>
+      <div class="pattern-desc">"fix fix fix omg", "oops", "...", "lol bruh", "asdfgh" — commit messages that tell a story of despair.</div>
+      <span class="severity-badge sev-med">MEDIUM</span>
+    </div>
+    <div class="pattern-card" style="--accent: var(--yellow)">
+      <div class="pattern-emoji">🤖</div>
+      <div class="pattern-name">Copilot prompt</div>
+      <div class="pattern-desc">Run with --copilot and get a ready-to-paste Copilot Chat prompt to plan the remediation.</div>
+      <span class="severity-badge" style="background:rgba(126,184,247,0.1);color:#7EB8F7">BONUS</span>
+    </div>
+  </div>
+</section>
+
+<hr class="divider">
+
+<!-- COPILOT PROMPT -->
+<section class="copilot-section">
+  <p class="section-label">// GitHub Copilot integration</p>
+  <h2 class="section-title" style="font-size:clamp(28px,4vw,44px);margin-bottom:24px">One flag. A full remediation plan.</h2>
+  <p style="font-family:var(--mono);font-size:13px;color:var(--text-muted);margin-bottom:32px">
+    Run <span style="color:var(--text)">git-regret --copilot</span> and the tool generates a prompt calibrated to your actual findings — paste it into Copilot Chat and get a step-by-step cleanup plan in 30 seconds.
+  </p>
+
+  <div class="copilot-box">
+    <div class="copilot-header">
+      <span class="copilot-label">⚡ Auto-generated Copilot prompt</span>
+      <button class="copy-btn" onclick="copyPrompt(this)" id="copy-btn">Copy</button>
+    </div>
+    <div class="copilot-body" id="copilot-prompt-text">You are a senior engineer reviewing my git history.
+I ran <em>git-regret</em> and found these issues:
+- Patterns detected: <strong>secret</strong>, <strong>giant commit</strong>, <strong>wip commit</strong>, <strong>regret message</strong>
+- Problematic commits: <em>e046b64</em>, <em>9306da5</em>, <em>78c7330</em>, <em>4217b81</em>
+
+Please help me:
+<strong>1.</strong> Write a plan to clean up this git history using interactive rebase
+<strong>2.</strong> Suggest .gitignore and pre-commit hook rules to prevent these issues
+<strong>3.</strong> Draft better commit messages for the problematic commits above
+<strong>4.</strong> Recommend a branching strategy that would have prevented these regrets
+    </div>
+  </div>
+</section>
+
+<!-- INSTALL -->
+<section class="install-section" id="install">
+  <p class="section-label" style="margin-bottom:16px">// Get started</p>
+  <h2 class="section-title">10 seconds to see your shame.</h2>
+
+  <div class="install-box">
+    <span class="install-cmd"><span class="dollar">$</span>pip install git-regret</span>
+  </div>
+  <br>
+  <div class="install-box">
+    <span class="install-cmd"><span class="dollar">$</span>git-regret --copilot</span>
+  </div>
+
+  <p style="font-family:var(--mono);font-size:12px;color:var(--text-dim);margin-top:32px">
+    Requires Python 3.10+ · MIT License · Works on any git repo
+  </p>
+
+  <div style="display:flex;gap:16px;justify-content:center;margin-top:32px;flex-wrap:wrap">
+    <a href="https://github.com/yourusername/git-regret" class="btn-secondary">
+      ★ Star on GitHub
+    </a>
+    <a href="https://dev.to/yourusername/git-regret" class="btn-secondary">
+      Read the DEV post ↗
+    </a>
+  </div>
+</section>
+
+</main>
+
+<!-- FOOTER -->
+<footer>
+  <div class="footer-left">💀 git-regret v1.0.0 · Built for GitHub Finish-Up-A-Thon 2026</div>
+  <div class="footer-right">Python · Typer · Rich · Pytest · GitHub Copilot</div>
+</footer>
+
+<script>
+// ── Terminal typewriter animation ──────────────────────────────────────────
+
+const lines = [
+  { type: 'cmd',    text: 'cd ~/my-project' },
+  { type: 'cmd',    text: 'git-regret --copilot' },
+  { type: 'box',    text: '╭───────────────────────────────────────────╮' },
+  { type: 'box',    text: '│  git-regret 💀  Unbreak your past commits.│' },
+  { type: 'box',    text: '╰───────────────────────────────────────────╯' },
+  { type: 'blank',  text: '' },
+  { type: 'info',   text: 'Scanned 47 commits in ~/my-project' },
+  { type: 'found',  text: 'Found 4 regret pattern(s):  1 HIGH  3 MEDIUM' },
+  { type: 'blank',  text: '' },
+  { type: 'box',    text: '╭─────────────────────────────────────────────╮' },
+  { type: 'boxH',   text: '│  ⚠️  [HIGH] 🔑  Secret                      │' },
+  { type: 'box',    text: '╰─────────────────────────────────────────────╯' },
+  { type: 'meta',   text: '  Commit  e046b64  2024-11-12  dev@example.com' },
+  { type: 'meta',   text: '  Message add stripe integration' },
+  { type: 'detail', text: '  Detail  sk_live_abc123xyz789superSecret...' },
+  { type: 'fix',    text: '  💡 Fix: Remove the secret, rotate it immediately.' },
+  { type: 'blank',  text: '' },
+  { type: 'box',    text: '╭─────────────────────────────────────────────╮' },
+  { type: 'boxM',   text: '│  [MEDIUM] 🐘  Giant Commit                  │' },
+  { type: 'box',    text: '╰─────────────────────────────────────────────╯' },
+  { type: 'meta',   text: '  Commit  9306da5  2024-11-08  dev@example.com' },
+  { type: 'meta',   text: '  Message added lots of stuff' },
+  { type: 'detail', text: '  Detail  600 lines changed across 1 file' },
+  { type: 'fix',    text: '  💡 Fix: Split into logical units. A good commit fits in your head.' },
+  { type: 'blank',  text: '' },
+  { type: 'sep',    text: '──────────────── GitHub Copilot Prompt ────────────────' },
+  { type: 'hint',   text: '  Paste the generated prompt into Copilot Chat →' },
+  { type: 'cursor', text: '' },
+];
+
+const term = document.getElementById('term-output');
+let idx = 0;
+
+function appendLine(line) {
+  const div = document.createElement('div');
+  div.style.fontFamily = "'JetBrains Mono', monospace";
+  div.style.fontSize = '13px';
+  div.style.lineHeight = '1.9';
+  div.style.whiteSpace = 'pre';
+
+  switch(line.type) {
+    case 'cmd':
+      div.innerHTML = `<span style="color:var(--red)">❯</span> <span style="color:var(--text)">${line.text}</span>`;
+      break;
+    case 'box':
+      div.innerHTML = `<span style="color:var(--text-dim)">${line.text}</span>`;
+      break;
+    case 'boxH':
+      div.innerHTML = `<span style="color:var(--red)">${line.text}</span>`;
+      break;
+    case 'boxM':
+      div.innerHTML = `<span style="color:var(--yellow)">${line.text}</span>`;
+      break;
+    case 'info':
+      div.innerHTML = `<span style="color:var(--text-muted)">${line.text}</span>`;
+      break;
+    case 'found':
+      div.innerHTML = `<span style="color:var(--text-muted)">Found <strong style="color:var(--text)">4</strong> regret pattern(s):  <strong style="color:var(--red)">1 HIGH</strong>  <strong style="color:var(--yellow)">3 MEDIUM</strong></span>`;
+      break;
+    case 'meta':
+      div.innerHTML = `<span style="color:var(--text-dim)">${line.text}</span>`;
+      break;
+    case 'detail':
+      div.innerHTML = `<span style="color:var(--text-muted)">${line.text}</span>`;
+      break;
+    case 'fix':
+      div.innerHTML = `<span style="color:var(--green)">${line.text}</span>`;
+      break;
+    case 'sep':
+      div.innerHTML = `<span style="color:var(--text-dim)">${line.text}</span>`;
+      break;
+    case 'hint':
+      div.innerHTML = `<span style="color:var(--yellow)">${line.text}</span>`;
+      break;
+    case 'cursor':
+      div.innerHTML = `<span style="color:var(--red)">❯ </span><span style="display:inline-block;width:8px;height:14px;background:var(--red);animation:blink 1.1s step-end infinite;vertical-align:text-bottom"></span>`;
+      break;
+    default:
+      div.innerHTML = '&nbsp;';
+  }
+
+  term.appendChild(div);
+  term.scrollTop = term.scrollHeight;
+}
+
+function runLines() {
+  if (idx >= lines.length) return;
+  const line = lines[idx++];
+  appendLine(line);
+  const delay = line.type === 'cmd' ? 600 :
+                line.type === 'blank' ? 80 :
+                line.type === 'cursor' ? 0 : 55;
+  setTimeout(runLines, delay);
+}
+
+// Start after a short pause
+setTimeout(runLines, 900);
+
+// ── Copy prompt ─────────────────────────────────────────────────────────────
+
+function copyPrompt(btn) {
+  const text = `You are a senior engineer reviewing my git history.
+I ran git-regret and found these issues:
+- Patterns detected: secret, giant commit, wip commit, regret message
+- Problematic commits: e046b64, 9306da5, 78c7330, 4217b81
+
+Please help me:
+1. Write a plan to clean up this git history using interactive rebase
+2. Suggest .gitignore and pre-commit hook rules to prevent these issues
+3. Draft better commit messages for the problematic commits above
+4. Recommend a branching strategy that would have prevented these regrets`;
+
+  navigator.clipboard.writeText(text).then(() => {
+    btn.textContent = 'Copied ✓';
+    btn.classList.add('copied');
+    setTimeout(() => {
+      btn.textContent = 'Copy';
+      btn.classList.remove('copied');
+    }, 2000);
+  });
+}
+</script>
+</body>
+</html>

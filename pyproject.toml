@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "git-regret"
+version = "1.0.0"
+description = "Unbreak your past commits. Find git history regret patterns."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Ishant Gupta", email = "ishantgupta30@gmail.com" }]
+requires-python = ">=3.10"
+keywords = ["git", "developer-tools", "cli", "code-quality", "github-copilot"]
+dependencies = ["typer>=0.12.0", "rich>=13.0.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0.0"]
+
+[project.urls]
+Homepage = "https://github.com/ishantgupta30/git-regret"
+Repository = "https://github.com/ishantgupta30/git-regret"
+
+[project.scripts]
+git-regret = "git_regret.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["git_regret*"]
